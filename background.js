@@ -1,8 +1,20 @@
 let isRecording = false;
+let isUpdateAvailable = false;
+let availableVersion = '';
+
+// Listen for when Chrome automatically downloads a new version
+chrome.runtime.onUpdateAvailable.addListener((details) => {
+    isUpdateAvailable = true;
+    availableVersion = details.version;
+});
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.action === 'getState') {
-        sendResponse({ isRecording: isRecording });
+        sendResponse({
+            isRecording: isRecording,
+            isUpdateAvailable: isUpdateAvailable,
+            availableVersion: availableVersion
+        });
         return true;
     }
 
@@ -17,30 +29,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 async function startRecording() {
     if (isRecording) return;
-
     try {
         // 1. Create the offscreen document with DISPLAY_MEDIA reason
         //    This allows the offscreen doc to call getDisplayMedia()
         await setupOffscreenDocument('offscreen.html');
-
         // 2. Tell the offscreen document to start recording
         //    It will call getDisplayMedia() which shows Chrome's screen picker
         chrome.runtime.sendMessage({
             type: 'start-recording',
             target: 'offscreen'
         });
-
     } catch (error) {
         console.error('Failed to start recording:', error);
         isRecording = false;
-
         chrome.runtime.sendMessage({ action: 'recordingFailed' }).catch(() => { });
     }
 }
 
 async function stopRecording() {
     if (!isRecording) return;
-
     chrome.runtime.sendMessage({
         type: 'stop-recording',
         target: 'offscreen'
@@ -53,7 +60,6 @@ async function setupOffscreenDocument(path) {
         contextTypes: ['OFFSCREEN_DOCUMENT'],
         documentUrls: [chrome.runtime.getURL(path)]
     });
-
     if (existingContexts.length > 0) {
         return;
     }
